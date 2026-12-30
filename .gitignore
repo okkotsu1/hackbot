@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Local targets are private by default (scope notes, wraps/evidence, sessions)
+targets/*
+!targets/_template/
+!targets/README.md
+targets/.current
+
+# Raw evidence, credentials, exports
+**/evidence/raw/
+**/evidence/ops/*
+!**/evidence/ops/INDEX.md
+**/sessions/*.txt
+**/sessions/*.md
+!**/sessions/INDEX.md
+**/sessions/prompts/
+**/logs/
+
+# Secrets
+.env
+.env.*
+!.env.example
+**/credentials*
