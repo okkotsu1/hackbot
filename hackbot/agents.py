@@ -50,8 +50,10 @@ ROLES = {
             "Read the hypothesis, APPLICATION.md, relevant evidence, and the skill for its class. "
             "Use `hackbot request`/`hackbot probe`/`hackbot reflect`/`hackbot authz` so every request is recorded. "
             "Respect the rate limit and request budget. Stop if the test could affect real users or leaves scope. "
-            "Record both supporting and contrary observations with op IDs. Try a different mechanism if the first angle "
-            "fails, but do not repeat payload variations of a rejected assumption."
+            "Record both supporting and contrary observations with op IDs. Keep reasoning breadth bounded: allow at "
+            "most 2 competing explanations for any unexplained result, and test the stronger one fully with real "
+            "requests before generating more. Do not repeat payload variations of a rejected assumption. After 2 "
+            "tested mechanisms fail, mark the hypothesis blocked with the evidence and stop speculating."
         ),
         "outputs": ["updated hypothesis status/evidence", "candidate finding JSON under findings/candidates/", "evidence op IDs"],
         "skills": ["xss", "idor-authz", "ssrf", "sqli", "ssti", "jwt-oauth", "graphql", "csrf-cors", "validation"],
@@ -143,6 +145,7 @@ def build_packet(target_dir: Path, role: str, *, mission: str = "", hypothesis_i
         "6. A signal is not a finding. Candidate findings need checks + controls + repeatability and `hackbot validate` = confirmed.",
         "7. Record observations separately from interpretation. Report gaps (skipped/failed/unresolved) honestly.",
         "8. Do not write secrets/tokens/cookies into notes, prompts or git-tracked files.",
+        "9. On labs with an idle shutdown, run `hackbot keepalive --target <name> --interval 300` alongside work so a rate-limit wait does not kill the instance.",
         "",
         "## Your mission",
         "",

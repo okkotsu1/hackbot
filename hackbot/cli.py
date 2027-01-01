@@ -425,6 +425,26 @@ def cmd_loop(args) -> int:
     return 0
 
 
+def cmd_keepalive(args) -> int:
+    from .keepalive import run_keepalive
+
+    tdir = target_dir(args.target)
+    session = make_session(tdir, insecure=args.insecure)
+
+    def show_ping(item: dict) -> None:
+        if item.get("op_id"):
+            print(f"{item['op_id']}  GET -> {item['status']} ({item.get('elapsed_ms', 0):.0f} ms)")
+        else:
+            print(f"keepalive error: {item.get('error')}")
+
+    res = run_keepalive(
+        session, tdir, url=args.url, interval=args.interval,
+        duration_minutes=args.duration, max_pings=args.count, on_ping=show_ping,
+    )
+    print(f"Keepalive stopped: {res['stop_reason']} after {res['pings']} ping(s) ({res['elapsed_seconds']}s)")
+    return 0 if res["stop_reason"] != "scope_blocked" else 3
+
+
 def cmd_report(args) -> int:
     from .report import build_report
 
@@ -676,6 +696,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--force-recon", action="store_true")
     sp.add_argument("--insecure", action="store_true")
     sp.set_defaults(func=cmd_loop)
+
+    sp = sub.add_parser("keepalive", help="Send periodic scope-checked GET pings to keep an idle-timed lab alive")
+    add_target(sp)
+    sp.add_argument("--url", default=None, help="Path or URL to ping (default: target start_url)")
+    sp.add_argument("--interval", type=float, default=300.0, help="Seconds between pings (default: 300)")
+    sp.add_argument("--duration", type=float, default=None, help="Stop after this many minutes")
+    sp.add_argument("--count", type=int, default=None, help="Stop after this many pings")
+    sp.add_argument("--insecure", action="store_true")
+    sp.set_defaults(func=cmd_keepalive)
 
     sp = sub.add_parser("report", help="Generate report/REPORT.md and FINDINGS.json")
     add_target(sp)

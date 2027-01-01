@@ -26,7 +26,7 @@ programs and **Blackbox Arena CTF** labs. Only test systems you are explicitly a
 ## Layout
 
 - `hackbot/` Python package: `scope.py`, `evidence.py`, `http.py`, `target.py`, `recon.py`, `probes.py`,
-  `hypotheses.py`, `agents.py`, `loop.py`, `validation.py`, `report.py`, `cli.py`
+  `hypotheses.py`, `agents.py`, `loop.py`, `keepalive.py`, `validation.py`, `report.py`, `cli.py`
 - `hackbot/analysis/`: `js_analyzer.py` (Python wrapper), `reflect.py`, `diff.py`, `authz.py`
 - `hackbot/vuln/`: `validator.py`, `cvss.py`
 - `hackbot/templates/target/`: target brief templates
@@ -45,5 +45,7 @@ programs and **Blackbox Arena CTF** labs. Only test systems you are explicitly a
 ## Using the harness (for coordinator/worker agents)
 
 Read the target's `CLAUDE.md` brief first. Work one mission at a time, record observations with op IDs,
-and only claim a finding after `hackbot validate` returns `confirmed`. See `docs/PLAYBOOK.md` and
+and only claim a finding after `hackbot validate` returns `confirmed`. On idle-timed labs, run
+`hackbot keepalive --target <name> --interval 300` in parallel so rate-limit waits do not kill the instance;
+it still goes through the scope guard and request budget. See `docs/PLAYBOOK.md` and
 `docs/BLACKBOX_ARENA.md`.

@@ -253,15 +253,18 @@ def run_headers_probe(session, target_dir: Path, *, urls: list[str] | None = Non
         hdrs = {k.lower(): v for k, v in rec.headers.items()}
         missing = [h for h in DEFAULT_SAFE_HEADERS if h not in hdrs]
         cookies = []
-        for k, v in rec.headers.items():
-            if k.lower() == "set-cookie":
-                low = v.lower()
-                cookies.append({
-                    "name": v.split("=", 1)[0].strip(),
-                    "secure": "secure" in low,
-                    "httponly": "httponly" in low,
-                    "samesite": (re.search(r"samesite=([^;]+)", low) or [None, None])[1] if re.search(r"samesite=([^;]+)", low) else None,
-                })
+        cookie_values = getattr(rec, "set_cookies", None)
+        if cookie_values is None:
+            cookie_values = [v for k, v in rec.headers.items() if k.lower() == "set-cookie"]
+        for v in cookie_values:
+            low = v.lower()
+            samesite_match = re.search(r"samesite=([^;]+)", low)
+            cookies.append({
+                "name": v.split("=", 1)[0].strip(),
+                "secure": "secure" in low,
+                "httponly": "httponly" in low,
+                "samesite": samesite_match.group(1).strip() if samesite_match else None,
+            })
         # CORS reflection check: a single request with a clearly external Origin
         cors = None
         if "OPTIONS" in {m.upper() for m in scope.get("allowed_methods", [])}:

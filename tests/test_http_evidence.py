@@ -113,3 +113,15 @@ def test_scrub_text_redacts_secrets():
     out = scrub_text(text)
     assert "abcdef1234567890abcdef" not in out
     assert "topsecretvalue123" not in out
+
+def test_duplicate_set_cookie_headers_are_preserved_and_redacted(tdir_factory, server):
+    tdir = tdir_factory(server)
+    s = _session(tdir)
+    rec = s.get(server + "/")
+    assert len(rec.set_cookies) == 2
+    assert {c.split("=", 1)[0] for c in rec.set_cookies} == {"sid", "phpsessid"}
+    assert rec.headers.get("Set-Cookie")
+    op = s.store.load(rec.op_id)
+    assert len(op["response"]["set_cookies"]) == 2
+    assert all(v.startswith("<redacted") for v in op["response"]["set_cookies"])
+    assert "supersecretphpsess" not in json.dumps(op)

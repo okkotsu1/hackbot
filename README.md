@@ -57,6 +57,7 @@ Install once as a command if you like: `pip install -e .` then use `hackbot ...`
 | `hackbot hypothesis add|list|update|show` | Hypothesis registry with evidence for/against. |
 | `hackbot worker <role> [--backend ...]` | Write a prompt packet; optionally run Claude Code, Codex, OpenCode, or an OpenAI/Anthropic-compatible API. |
 | `hackbot loop` | Coordinator loop with budgets, mission selection, early stop, validation and report. |
+| `hackbot keepalive` | Periodic scope-checked GET pings (no LLM calls) to keep an idle-timed lab instance alive. |
 | `hackbot report` | `report/REPORT.md` + `report/FINDINGS.json` from validated findings only. |
 | `hackbot obs` / `flags` / `evidence [op_id]` / `export` | Inspect observations, flags, operation records; export redacted bundle. |
 
@@ -85,6 +86,8 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/PLAYBOOK.md`](docs/PL
 ```powershell
 python -m hackbot init bb-<lab> --url <YOUR_INSTANCE_URL> --variant blackbox-arena --program "Blackbox Arena CTF" --allow-private
 # fill scope.json if the lab card lists extra hosts
+# in a second terminal: keep the instance alive during rate-limit waits
+python -m hackbot keepalive --target bb-<lab> --interval 300
 python -m hackbot loop --target bb-<lab> --backend claude --iterations 8 --time 90
 python -m hackbot flags --target bb-<lab>
 ```

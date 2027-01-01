@@ -18,7 +18,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        for k, v in (headers or {}).items():
+        header_items = headers.items() if isinstance(headers, dict) else (headers or [])
+        for k, v in header_items:
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
@@ -44,7 +45,11 @@ class _Handler(BaseHTTPRequestHandler):
 <form action="/search" method="get"><input name="q" type="text"><button>Go</button></form>
 <script>fetch('/api/inline?x=1');</script>
 </body></html>"""
-            self._send(200, body, headers={"Set-Cookie": "sid=abc; Path=/; HttpOnly"})
+            self._send(200, body, headers=[
+                ("Set-Cookie", "sid=abc; Path=/; HttpOnly"),
+                ("Set-Cookie", "phpsessid=supersecretphpsess; Path=/; HttpOnly"),
+                ("X-Powered-By", "UnitFramework"),
+            ])
         elif p.path == "/page2":
             body = f"""<!doctype html><html><head><title>Page2</title></head><body>
 <div id="out" data-q="{q}">Result: {q}</div>

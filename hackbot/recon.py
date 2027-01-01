@@ -94,6 +94,35 @@ def parse_page(html: str, url: str) -> dict:
     }
 
 
+def _parse_set_cookies(values: list[str]) -> list[dict]:
+    """Extract cookie metadata from one or more Set-Cookie header values."""
+    cookies: list[dict] = []
+    for value in values or []:
+        name = str(value).split("=", 1)[0].strip()
+        if not name:
+            continue
+        low = str(value).lower()
+        samesite_match = re.search(r"samesite=([^;]+)", low)
+        cookies.append({
+            "name": name,
+            "secure": "secure" in low,
+            "httponly": "httponly" in low,
+            "samesite": samesite_match.group(1).strip() if samesite_match else None,
+        })
+    return cookies
+
+
+def _js_observation_target(obs: dict) -> str | None:
+    """Return an AST-observed URL only for URL/path observation types."""
+    if obs.get("type") not in ("api_path", "network_url"):
+        return None
+    detail = obs.get("detail") or {}
+    target = detail.get("path") or detail.get("url")
+    if isinstance(target, str) and (target.startswith("/") or target.startswith("http")):
+        return target
+    return None
+
+
 def _fingerprint(pages: list[dict], header_data: dict) -> dict:
     hints: dict[str, list[str]] = {}
     evidence: dict[str, list[str]] = {}
@@ -103,10 +132,18 @@ def _fingerprint(pages: list[dict], header_data: dict) -> dict:
         if why not in hints[key]:
             hints[key].append(why)
 
-    if header_data.get("server"):
-        add("server:" + str(header_data["server"]), "Server header")
-    if header_data.get("powered_by"):
-        add("powered-by:" + str(header_data["powered_by"]), "X-Powered-By header")
+    def values(key: str) -> list[str]:
+        raw = header_data.get(key)
+        if not raw:
+            return []
+        if isinstance(raw, (list, tuple, set)):
+            return [str(v) for v in raw if v]
+        return [str(raw)]
+
+    for server in values("server"):
+        add("server:" + server, "Server header")
+    for powered_by in values("powered_by"):
+        add("powered-by:" + powered_by, "X-Powered-By header")
     for p in pages:
         for c in p.get("cookies", []) or []:
             n = (c.get("name") or "").lower()
@@ -226,6 +263,9 @@ def run_recon(
         p_host = urlparse(url).netloc.lower()
         origin_hosts[p_host] = origin_hosts.get(p_host, 0) + 1
         (pages_dir / f"page_{page_index:03d}.html").write_text(rec.text, encoding="utf-8")
+        cookie_values = getattr(rec, "set_cookies", None)
+        if cookie_values is None:
+            cookie_values = [rec.headers.get("Set-Cookie")] if rec.headers.get("Set-Cookie") else []
         page_entry = {
             "url": url,
             "depth": depth,
@@ -240,6 +280,7 @@ def run_recon(
             "inline_script_count": parsed["inline_script_count"],
             "meta_generator": parsed["meta_generator"],
             "has_password_input": parsed["has_password_input"],
+            "cookies": _parse_set_cookies(cookie_values),
             "content_type": ct,
         }
         pages.append(page_entry)
@@ -341,18 +382,27 @@ def run_recon(
             }
             # extract API paths from AST report into endpoints
             for obs in report.get("observations", []):
-                if obs.get("type") in ("api_path", "network_url") and obs.get("detail", {}).get("path") or obs.get("detail", {}).get("url"):
-                    u = obs["detail"].get("path") or obs["detail"].get("url")
-                    if isinstance(u, str) and (u.startswith("/") or u.startswith("http")):
-                        if u.startswith("http"):
-                            target_url = u
-                        else:
-                            target_url = urljoin(origin + "/", u.lstrip("/"))
-                        note_endpoint(target_url, f"js-ast:{obs['id']}", None, obs.get("detail", {}).get("method"))
+                u = _js_observation_target(obs)
+                if u:
+                    if u.startswith("http"):
+                        target_url = u
+                    else:
+                        target_url = urljoin(origin + "/", u.lstrip("/"))
+                    detail = obs.get("detail") or {}
+                    note_endpoint(target_url, f"js-ast:{obs['id']}", None, detail.get("method"))
         except Exception as exc:  # keep recon usable even if analyzer fails
             js_report_summary = {"status": "failed", "error": str(exc)}
 
-    fingerprint = _fingerprint(header_items, {})
+    servers: list[str] = []
+    powered_by: list[str] = []
+    for item in header_items:
+        for k, v in (item.get("headers") or {}).items():
+            lk = k.lower()
+            if lk == "server" and v and str(v) not in servers:
+                servers.append(str(v))
+            elif lk == "x-powered-by" and v and str(v) not in powered_by:
+                powered_by.append(str(v))
+    fingerprint = _fingerprint(pages, {"server": servers, "powered_by": powered_by})
     fingerprint["origins_seen"] = origin_hosts
     fingerprint["js_libraries"] = sorted({k for k in fingerprint["hints"] if k in ("nextjs", "nuxt", "react", "vue", "jquery", "angular")})
     fingerprint["notable_paths"] = sorted({e["path"] for e in endpoints.values() if e.get("api_like")})

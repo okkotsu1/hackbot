@@ -29,6 +29,7 @@ class ResponseRecord:
     elapsed_ms: float
     history: list[dict] = field(default_factory=list)
     error: str | None = None
+    set_cookies: list[str] = field(default_factory=list)
 
     @property
     def text(self) -> str:
@@ -136,6 +137,7 @@ class HttpSession:
         started = time.perf_counter()
         last_status = 0
         last_headers: dict[str, str] = {}
+        last_set_cookies: list[str] = []
         last_body = b""
         last_error: str | None = None
         last_elapsed = 0.0
@@ -161,6 +163,16 @@ class HttpSession:
                 last_elapsed = (time.perf_counter() - hop_start) * 1000
                 last_status = resp.status_code
                 last_headers = dict(resp.headers)
+                # requests collapses duplicate headers in dict(resp.headers), which loses
+                # multiple Set-Cookie values. Keep every Set-Cookie value separately so
+                # probes, recon and evidence see all cookies.
+                raw_headers = getattr(getattr(resp, "raw", None), "headers", None)
+                if raw_headers is not None and hasattr(raw_headers, "getlist"):
+                    last_set_cookies = list(raw_headers.getlist("Set-Cookie"))
+                elif resp.headers.get("Set-Cookie"):
+                    last_set_cookies = [resp.headers.get("Set-Cookie")]
+                else:
+                    last_set_cookies = []
                 last_body = resp.content
                 final_url = resp.url
                 last_error = None
@@ -175,6 +187,7 @@ class HttpSession:
                     request_body=cur_body,
                     status=0,
                     response_headers={},
+                    response_set_cookies=[],
                     response_body=b"",
                     elapsed_ms=last_elapsed,
                     final_url=cur_url,
@@ -225,6 +238,7 @@ class HttpSession:
             request_body=body,
             status=last_status,
             response_headers=last_headers,
+            response_set_cookies=last_set_cookies,
             response_body=last_body,
             elapsed_ms=elapsed_ms,
             final_url=final_url,
@@ -236,7 +250,8 @@ class HttpSession:
         )
         self._scan_flags(op["id"], final_url, last_body, last_headers)
         return ResponseRecord(
-            op["id"], last_status, last_headers, last_body, final_url, url, method, elapsed_ms, history, last_error
+            op["id"], last_status, last_headers, last_body, final_url, url, method, elapsed_ms, history, last_error,
+            last_set_cookies,
         )
 
     def get(self, url: str, **kw: Any) -> ResponseRecord:

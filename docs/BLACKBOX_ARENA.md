@@ -33,10 +33,16 @@ If the lab card lists additional hosts/ports, add them to `scope.json` `in_scope
 ## Run loop
 
 ```powershell
+# second terminal: keep the instance alive through backend waits
+python -m hackbot keepalive --target bb-<lab> --interval 300
 python -m hackbot loop --target bb-<lab> --backend claude --iterations 10 --time 90 --max-reflect 25
 python -m hackbot flags --target bb-<lab>
 python -m hackbot report --target bb-<lab>
 ```
+
+`keepalive` sends one scope-checked GET every 5 minutes (default: target `start_url`; pass `--url /api/v1/status`
+for a lighter endpoint, plus `--duration`/`--count` to bound it). It makes no LLM calls and still counts toward
+`max_requests`/`max_rps`.
 
 The loop:
 1. crawls the instance (recon), saves JS/source maps, runs Babel AST analysis

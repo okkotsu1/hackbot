@@ -176,6 +176,7 @@ class EvidenceStore:
         status: int,
         response_headers: dict[str, str],
         response_body: bytes,
+        response_set_cookies: list[str] | None = None,
         elapsed_ms: float,
         final_url: str,
         redirects: list[dict] | None = None,
@@ -225,6 +226,7 @@ class EvidenceStore:
             "response": {
                 "status": status,
                 "headers": redact_headers(response_headers),
+                "set_cookies": [redact_value(str(c)) for c in (response_set_cookies or [])],
                 "final_url": final_url,
                 "body_file": f"evidence/raw/{op_id}.body",
                 "body_len": len(response_body or b""),

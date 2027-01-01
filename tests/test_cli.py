@@ -20,7 +20,9 @@ def test_cli_init_and_targets(tmp_path, monkeypatch, capsys):
     assert "BBCTF" in scope["flag_regex"]
     for f in ["CLAUDE.md", "AGENTS.md", "APPLICATION.md", "NOTES.md", "sessions/INDEX.md", "evidence/NOTE-TEMPLATE.md"]:
         assert (tdir / f).exists(), f
-    assert "demo" in (tdir / "CLAUDE.md").read_text(encoding="utf-8")
+    claude_text = (tdir / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "demo" in claude_text
+    assert "2 competing explanations" in claude_text and "hackbot keepalive" in claude_text
     assert (tmp_path / "targets" / ".current").read_text(encoding="utf-8").strip() == "demo"
     capsys.readouterr()
     assert main(["targets", "--json"]) == 0
@@ -59,3 +61,11 @@ def test_cli_request_blocks_out_of_scope(tmp_path, monkeypatch, capsys):
     rc = main(["request", "GET", "https://not-in-scope.example/"])
     assert rc == 3
     assert "SCOPE BLOCKED" in capsys.readouterr().err
+
+def test_cli_keepalive_command(tmp_path, monkeypatch, capsys, server):
+    monkeypatch.setenv("HACKBOT_TARGETS", str(tmp_path / "targets"))
+    assert main(["init", "demo", "--url", server + "/", "--allow-private", "--max-rps", "0"]) == 0
+    capsys.readouterr()
+    assert main(["keepalive", "--interval", "0", "--count", "1", "--url", "/api/data"]) == 0
+    out = capsys.readouterr().out
+    assert "op_001" in out and "Keepalive stopped: max_pings" in out

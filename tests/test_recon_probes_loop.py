@@ -40,6 +40,11 @@ def test_recon_crawls_saves_js_runs_ast_and_builds_maps(tdir_factory, server):
     assert any(e["path"] == "/secret-area" for e in endpoints)
     fp = json.loads((tdir / "recon" / "fingerprint.json").read_text(encoding="utf-8"))
     assert isinstance(fp["hints"], dict)
+    assert "powered-by:UnitFramework" in fp["hints"]
+    assert "php" in fp["hints"]  # from the second Set-Cookie header
+    assert any(k.startswith("server:") for k in fp["hints"])
+    root_page = next(p for p in smap["pages"] if p["url"] == server + "/")
+    assert {c["name"] for c in root_page["cookies"]} == {"sid", "phpsessid"}
     # JS AST report exists, .html inline scripts parsed, external script gap listed
     report = json.loads((tdir / "js-report.json").read_text(encoding="utf-8"))
     assert report["tool"] == "js_ast_analyzer"
@@ -108,6 +113,8 @@ def test_loop_without_backend_seeds_hypotheses_writes_packet_report(tdir_factory
     assert packet.exists()
     text = packet.read_text(encoding="utf-8")
     assert "Hard rules" in text and "ScopeGuard" in text and "op_###" in text
+    assert "2 competing explanations" in text and "2 tested mechanisms" in text
+    assert "hackbot keepalive" in text
     # report exists and pending/validated sections present
     report_md = (tdir / "report" / "REPORT.md").read_text(encoding="utf-8")
     assert "Validated findings" in report_md and "No validated findings yet" in report_md
@@ -164,3 +171,30 @@ def test_validate_file_rejects_bad_evidence_and_cvss(tdir_factory, server):
     assert res["verdict"] == "inconclusive"
     assert any("not found in ledger" in r for r in res["reasons"])
     assert not (tdir / "findings" / "f_002.json").exists()
+
+def test_js_observation_url_requires_url_observation_type():
+    from hackbot.recon import _js_observation_target
+
+    assert _js_observation_target({"type": "api_path", "detail": {"path": "/api/x"}}) == "/api/x"
+    assert _js_observation_target({"type": "network_url", "detail": {"url": "https://x.test/y"}}) == "https://x.test/y"
+    assert _js_observation_target({"type": "secret", "detail": {"url": "https://should-not-be-endpoint.test/"}}) is None
+    assert _js_observation_target({"type": "api_path", "detail": {"path": "relative"}}) is None
+
+
+def test_keepalive_pings_respects_scope_and_records_ops(tdir_factory, server):
+    from hackbot.keepalive import run_keepalive
+
+    tdir = tdir_factory(server)
+    s = _session(tdir)
+    seen = []
+    res = run_keepalive(s, tdir, url="/api/data", interval=0, max_pings=2, on_ping=seen.append)
+    assert res["stop_reason"] == "max_pings" and res["pings"] == 2
+    assert [x["status"] for x in seen] == [200, 200]
+    ops = s.store.all_ops()
+    http_ops = [o for o in ops if o.get("kind") == "http"]
+    assert len(http_ops) == 2 and all("keepalive" in o.get("tags", []) for o in http_ops)
+    assert any(o.get("kind") == "tool" and o.get("action") == "keepalive" for o in ops)
+
+    blocked = run_keepalive(s, tdir, url="/logout", interval=0, max_pings=1)
+    assert blocked["stop_reason"] == "scope_blocked"
+    assert blocked["results"][0]["op_id"] is None
